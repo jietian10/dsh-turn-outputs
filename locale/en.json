@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Turn outputs",
+    "description": "Adds an Outputs button to the top-right of the session header. It groups files changed or explicitly presented in each turn, shows change counts and provenance, and previews a file in the right sidebar on click."
+  }
+}
