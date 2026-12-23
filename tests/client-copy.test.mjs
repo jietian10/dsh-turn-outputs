@@ -2,30 +2,37 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+const client = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+const host = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8')
 
-test('file rows expose a custom right-click copy menu', () => {
-  assert.ok(source.includes('onContextMenu: (event) => {'), 'row should handle contextmenu')
-  assert.ok(source.includes("event.key === 'ContextMenu'"), 'keyboard context menu key should work')
-  assert.ok(source.includes("event.shiftKey && event.key === 'F10'"), 'Shift+F10 should open the menu')
-  assert.ok(source.includes("className: 'dto-menu'"), 'menu element should exist')
-  assert.ok(source.includes('role: \'menuitem\''), 'menu items should use menuitem role')
+test('file rows expose a custom right-click menu', () => {
+  assert.ok(client.includes('onContextMenu: (event) => {'), 'row should handle contextmenu')
+  assert.ok(client.includes("event.key === 'ContextMenu'"), 'keyboard context menu key should work')
+  assert.ok(client.includes("event.shiftKey && event.key === 'F10'"), 'Shift+F10 should open the menu')
+  assert.ok(client.includes("className: 'dto-menu'"), 'menu element should exist')
+  assert.ok(client.includes("role: 'menuitem'"), 'menu item should use the menuitem role')
 })
 
-test('copy menu offers path, relative path and file name with zh/en labels', () => {
-  for (const label of ['复制文件路径', '复制相对路径', '复制文件名', '已复制文件路径', '复制失败，请检查剪贴板权限']) {
-    assert.ok(source.includes(label), `missing zh label: ${label}`)
+test('right-click copies the real file, not its path text', () => {
+  for (const label of ['复制文件', '已复制文件', '文件不存在，无法复制', '当前系统不支持复制文件']) {
+    assert.ok(client.includes(label), `missing zh label: ${label}`)
   }
-  for (const label of ['Copy file path', 'Copy relative path', 'Copy file name', 'File path copied', 'Copy failed. Check clipboard permission.']) {
-    assert.ok(source.includes(label), `missing en label: ${label}`)
+  for (const label of ['Copy file', 'File copied', 'File not found; cannot copy', 'Copying files is not supported on this platform']) {
+    assert.ok(client.includes(label), `missing en label: ${label}`)
   }
-  assert.ok(source.includes('function copyItemsFor('), 'copy item builder should exist')
-  assert.ok(source.includes("key: 'path'") && source.includes("key: 'relative'") && source.includes("key: 'name'"))
+  assert.ok(!client.includes('复制文件路径') && !client.includes('复制相对路径') && !client.includes('复制文件名'), 'path/name copy options should be gone')
+  assert.ok(!client.includes('navigator.clipboard.writeText'), 'renderer should not copy path text')
+  assert.ok(client.includes("const COPY_ROUTE = 'api/turn-outputs.copy'"), 'client should call the host copy route')
+  assert.ok(client.includes('requestFileCopy(sessionId, file.path)'), 'client should send the real file path to the host for a file clipboard copy')
+  assert.ok(client.includes("if (file.exists !== true)"), 'missing files should be checked before opening the copy menu')
 })
 
-test('clipboard copy uses the async Clipboard API with a legacy fallback', () => {
-  assert.ok(source.includes('navigator.clipboard.writeText'), 'Clipboard API should be used')
-  assert.ok(source.includes("document.execCommand('copy')"), 'execCommand fallback should be present')
-  assert.ok(source.includes("setToast(item.done)"), 'success feedback should be shown')
-  assert.ok(source.includes("setNotice(dict(t, 'panel.copyError'))"), 'failure feedback should be shown')
+test('host writes a Windows FileDrop to the clipboard via STA PowerShell', () => {
+  assert.ok(host.includes("const COPY_ROUTE = '/api/turn-outputs.copy'"), 'host copy route should exist')
+  assert.ok(host.includes("methods: ['POST']"), 'copy route should be POST only')
+  assert.ok(host.includes('SetFileDropList'), 'clipboard should contain a real file drop list')
+  assert.ok(host.includes("'Preferred DropEffect'"), 'clipboard should carry a drop effect')
+  assert.ok(host.includes("'-STA'"), 'Windows Forms clipboard access should run in an STA process')
+  assert.ok(host.includes("if (target.exists !== true) return errorResponse(404, 'file-not-found'"), 'missing output files should return a simple not-found error')
+  assert.ok(host.includes('samePath(file.path, requestedPath)'), 'host should only copy files listed as outputs of the requested session')
 })

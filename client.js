@@ -13,6 +13,7 @@ window.__ModuleLoader__.load({
 
     const NS = 'dsh-turn-outputs'
     const ROUTE = 'api/turn-outputs.list'
+    const COPY_ROUTE = 'api/turn-outputs.copy'
     const FILES_PER_TURN = 8
     const MENU_WIDTH = 196
     const MENU_HEIGHT = 106
@@ -48,13 +49,11 @@ window.__ModuleLoader__.load({
       'panel.close': '关闭',
       'panel.fileMenu': '文件操作',
       'panel.rightClickHint': '右键复制',
-      'panel.copyPath': '复制文件路径',
-      'panel.copyRelativePath': '复制相对路径',
-      'panel.copyFileName': '复制文件名',
-      'panel.copiedPath': '已复制文件路径',
-      'panel.copiedRelativePath': '已复制相对路径',
-      'panel.copiedFileName': '已复制文件名',
-      'panel.copyError': '复制失败，请检查剪贴板权限',
+      'panel.copyFile': '复制文件',
+      'panel.copiedFile': '已复制文件',
+      'panel.fileMissing': '文件不存在，无法复制',
+      'panel.copyUnsupported': '当前系统不支持复制文件',
+      'panel.copyError': '复制失败，请稍后重试',
       'status.open': '进行中',
       'status.aborted': '已中止',
       'status.error': '失败',
@@ -104,13 +103,11 @@ window.__ModuleLoader__.load({
       'panel.close': 'Close',
       'panel.fileMenu': 'File actions',
       'panel.rightClickHint': 'Right-click to copy',
-      'panel.copyPath': 'Copy file path',
-      'panel.copyRelativePath': 'Copy relative path',
-      'panel.copyFileName': 'Copy file name',
-      'panel.copiedPath': 'File path copied',
-      'panel.copiedRelativePath': 'Relative path copied',
-      'panel.copiedFileName': 'File name copied',
-      'panel.copyError': 'Copy failed. Check clipboard permission.',
+      'panel.copyFile': 'Copy file',
+      'panel.copiedFile': 'File copied',
+      'panel.fileMissing': 'File not found; cannot copy',
+      'panel.copyUnsupported': 'Copying files is not supported on this platform',
+      'panel.copyError': 'Copy failed. Please try again.',
       'status.open': 'Running',
       'status.aborted': 'Stopped',
       'status.error': 'Failed',
@@ -328,52 +325,21 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function copyItemsFor(file, t) {
-      const path = typeof file.path === 'string' ? file.path : ''
-      const relative = typeof file.display === 'string' ? file.display : ''
-      const name = typeof file.name === 'string' ? file.name : ''
-      const items = []
-      if (path) {
-        items.push({ key: 'path', label: dict(t, 'panel.copyPath'), text: path, done: dict(t, 'panel.copiedPath') })
+    async function requestFileCopy(sessionId, filePath) {
+      const response = await fetch(COPY_ROUTE, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ sessionId, path: filePath }),
+      })
+      const body = await response.json().catch(() => null)
+      if (!response.ok || !body || body.ok !== true) {
+        const message = body && body.error && typeof body.error.message === 'string' ? body.error.message : `copy failed (${response.status})`
+        const error = new Error(message)
+        error.code = body && body.error && typeof body.error.code === 'string' ? body.error.code : undefined
+        throw error
       }
-      const relativeIsAbsolute = relative.startsWith('/') || /^[A-Za-z]:[\\/]/.test(relative)
-      if (relative && relative !== path && !relativeIsAbsolute) {
-        items.push({ key: 'relative', label: dict(t, 'panel.copyRelativePath'), text: relative, done: dict(t, 'panel.copiedRelativePath') })
-      }
-      if (name) {
-        items.push({ key: 'name', label: dict(t, 'panel.copyFileName'), text: name, done: dict(t, 'panel.copiedFileName') })
-      }
-      return items
-    }
-
-    async function copyTextToClipboard(text) {
-      if (typeof text !== 'string' || text.length === 0) return false
-      try {
-        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          await navigator.clipboard.writeText(text)
-          return true
-        }
-      } catch {}
-      if (typeof document === 'undefined') return false
-      try {
-        const area = document.createElement('textarea')
-        area.value = text
-        area.setAttribute('readonly', '')
-        area.setAttribute('aria-hidden', 'true')
-        area.style.position = 'fixed'
-        area.style.top = '-1000px'
-        area.style.left = '-1000px'
-        area.style.opacity = '0'
-        document.body.appendChild(area)
-        area.focus({ preventScroll: true })
-        area.select()
-        area.setSelectionRange(0, area.value.length)
-        const ok = typeof document.execCommand === 'function' && document.execCommand('copy') === true
-        area.remove()
-        return ok
-      } catch {
-        return false
-      }
+      return body
     }
 
     function FileRow({ file, t, onPick, onFileMenu }) {
@@ -537,6 +503,15 @@ window.__ModuleLoader__.load({
       const toastTimerRef = useRef(null)
       const panelId = useId()
 
+      const showToast = useCallback((message) => {
+        setToast(message)
+        if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+        toastTimerRef.current = window.setTimeout(() => {
+          setToast('')
+          toastTimerRef.current = null
+        }, 1800)
+      }, [])
+
       const updatePosition = useCallback(() => {
         const rect = triggerRef.current && triggerRef.current.getBoundingClientRect()
         if (!rect) return
@@ -692,6 +667,10 @@ window.__ModuleLoader__.load({
       }, [sessionId, sidebarRight, t])
 
       const openFileMenu = useCallback((file, event) => {
+        if (file.exists !== true) {
+          showToast(dict(t, 'panel.fileMissing'))
+          return
+        }
         const native = event && event.nativeEvent ? event.nativeEvent : event
         const target = event && event.currentTarget
         const rect = target && typeof target.getBoundingClientRect === 'function' ? target.getBoundingClientRect() : null
@@ -711,9 +690,9 @@ window.__ModuleLoader__.load({
           y: Math.max(8, Math.min(y, maxY)),
           returnFocus: target && typeof target.focus === 'function' ? target : null,
         })
-      }, [])
+      }, [showToast, t])
 
-      const handleCopyItem = useCallback((item, returnFocus) => {
+      const handleCopyFile = useCallback((file, returnFocus) => {
         const restoreFocus = () => {
           try {
             if (returnFocus && returnFocus.isConnected !== false && typeof returnFocus.focus === 'function') {
@@ -722,24 +701,18 @@ window.__ModuleLoader__.load({
           } catch {}
         }
         setMenu(null)
-        void Promise.resolve(copyTextToClipboard(item.text)).then(ok => {
-          if (ok) {
-            setNotice('')
-            setToast(item.done)
-            if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
-            toastTimerRef.current = window.setTimeout(() => {
-              setToast('')
-              toastTimerRef.current = null
-            }, 1800)
-          } else {
-            setNotice(dict(t, 'panel.copyError'))
-          }
-          restoreFocus()
-        }).catch(() => {
-          setNotice(dict(t, 'panel.copyError'))
+        void requestFileCopy(sessionId, file.path).then(() => {
+          setNotice('')
+          showToast(dict(t, 'panel.copiedFile'))
+        }).catch((error) => {
+          const code = error && error.code
+          if (code === 'file-not-found') showToast(dict(t, 'panel.fileMissing'))
+          else if (code === 'unsupported-platform') showToast(dict(t, 'panel.copyUnsupported'))
+          else setNotice(dict(t, 'panel.copyError'))
+        }).finally(() => {
           restoreFocus()
         })
-      }, [t])
+      }, [sessionId, showToast, t])
 
       const setTurnExpanded = useCallback((turn, expanded) => {
         setViewState(prev => ({ ...prev, [turn]: { ...prev[turn], expanded } }))
@@ -868,8 +841,7 @@ window.__ModuleLoader__.load({
       toast ? h('div', { className: 'dto-copy-toast', role: 'status' }, toast) : null,
       notice ? h('div', { className: 'dto-notice', role: 'status' }, notice) : null) : null
 
-      const menuItems = menu ? copyItemsFor(menu.file, t) : []
-      const menuView = menu && menuItems.length > 0 ? h('div', {
+      const menuView = menu ? h('div', {
         ref: menuRef,
         className: 'dto-menu',
         role: 'menu',
@@ -879,14 +851,13 @@ window.__ModuleLoader__.load({
           event.preventDefault()
           event.stopPropagation()
         },
-      }, menuItems.map(item => h('button', {
-        key: item.key,
+      }, h('button', {
         type: 'button',
         role: 'menuitem',
         className: 'dto-menu-item',
-        title: item.text,
-        onClick: () => handleCopyItem(item, menu.returnFocus),
-      }, h(CopyIcon), h('span', { className: 'dto-menu-label' }, item.label)))) : null
+        title: menu.file.path,
+        onClick: () => handleCopyFile(menu.file, menu.returnFocus),
+      }, h(CopyIcon), h('span', { className: 'dto-menu-label' }, dict(t, 'panel.copyFile')))) : null
 
       return h(React.Fragment, null,
         trigger,
