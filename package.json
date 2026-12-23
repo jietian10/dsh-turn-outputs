@@ -39,7 +39,8 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "docs/screenshots/*.png"
   ],
   "icon": "./icon.svg",
   "dsh": {

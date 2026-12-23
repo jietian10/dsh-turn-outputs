@@ -8,6 +8,8 @@ DeepSeek Harness（DSH）桌面端插件：在会话标题栏**右上角**加一
 
 > 不用再往上翻聊天记录找文件：点一下按钮，每一轮改了什么、交付了什么，一目了然。
 
+![右上角「产出物」按钮](docs/screenshots/header-button.png)
+
 标签 / Topics：`dsh-plugin` · `dsh` · `deepseek-harness` · `deepseek` · `deliverables` · `productivity`
 
 ## 亮点
@@ -25,6 +27,20 @@ DeepSeek Harness（DSH）桌面端插件：在会话标题栏**右上角**加一
 - **点击预览**：文件仍在磁盘上时，行尾常显 ↗，点击即在右栏打开 DSH 原生文件预览；已丢失的文件行会弱化且不可点。
 - **刷新与状态**：面板打开时每 3 秒自动刷新，也可手动刷新；加载中、空态、读取失败可重试、文件缺失等都有明确提示。深浅色跟随 DSH 主题。
 - **纯本地、只读**：只读取本机会话日志、`workspaceChanges` 摘要和文件状态，不联网上传任何内容。
+
+## 截图
+
+默认只展开最新一轮，旧轮次收起（点一下即可展开）：
+
+![默认折叠状态](docs/screenshots/default.png)
+
+展开某一轮，单轮 10 个文件时先显示前 8 个，底部可展开其余 2 个；行尾可见 `+N −N`：
+
+![单轮展开与文件级折叠](docs/screenshots/turn-expanded.png)
+
+「收起全部」后的紧凑列表，轮次再多也只占几行；每行仍有状态、文件数、增删行数和时间：
+
+![全部收起](docs/screenshots/all-collapsed.png)
 
 ## 安装
 
