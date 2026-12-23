@@ -14,6 +14,8 @@ window.__ModuleLoader__.load({
     const NS = 'dsh-turn-outputs'
     const ROUTE = 'api/turn-outputs.list'
     const FILES_PER_TURN = 8
+    const MENU_WIDTH = 196
+    const MENU_HEIGHT = 106
 
     const zh = {
       'entry.label': '产出物',
@@ -44,6 +46,15 @@ window.__ModuleLoader__.load({
       'panel.missingFile': '文件已不在磁盘',
       'panel.openFile': '在右栏预览 {name}',
       'panel.close': '关闭',
+      'panel.fileMenu': '文件操作',
+      'panel.rightClickHint': '右键复制',
+      'panel.copyPath': '复制文件路径',
+      'panel.copyRelativePath': '复制相对路径',
+      'panel.copyFileName': '复制文件名',
+      'panel.copiedPath': '已复制文件路径',
+      'panel.copiedRelativePath': '已复制相对路径',
+      'panel.copiedFileName': '已复制文件名',
+      'panel.copyError': '复制失败，请检查剪贴板权限',
       'status.open': '进行中',
       'status.aborted': '已中止',
       'status.error': '失败',
@@ -91,6 +102,15 @@ window.__ModuleLoader__.load({
       'panel.missingFile': 'File is no longer on disk',
       'panel.openFile': 'Preview {name} in the sidebar',
       'panel.close': 'Close',
+      'panel.fileMenu': 'File actions',
+      'panel.rightClickHint': 'Right-click to copy',
+      'panel.copyPath': 'Copy file path',
+      'panel.copyRelativePath': 'Copy relative path',
+      'panel.copyFileName': 'Copy file name',
+      'panel.copiedPath': 'File path copied',
+      'panel.copiedRelativePath': 'Relative path copied',
+      'panel.copiedFileName': 'File name copied',
+      'panel.copyError': 'Copy failed. Check clipboard permission.',
       'status.open': 'Running',
       'status.aborted': 'Stopped',
       'status.error': 'Failed',
@@ -194,6 +214,12 @@ window.__ModuleLoader__.load({
 .dto-more:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:-2px}
 .dto-truncated{padding:4px 6px 2px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary)}
 .dto-notice{flex:none;margin:0 12px 10px;padding:7px 10px;border-radius:8px;background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 10%,transparent);color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:17px}
+.dto-menu{position:fixed;z-index:1300;min-width:196px;max-width:260px;padding:4px;border:0.5px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-specific-menu,var(--dsw-alias-bg-overlay));backdrop-filter:var(--dsw-menu-backdrop-filter,none);box-shadow:var(--dsw-elevation-prominent);color:var(--dsw-alias-label-primary);font-size:12.5px;line-height:18px;text-align:left}
+.dto-menu-item{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 8px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;text-align:left;white-space:nowrap;cursor:pointer}
+.dto-menu-item:hover,.dto-menu-item:focus-visible{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);outline:none}
+.dto-menu-item svg{display:block;flex:none;color:var(--dsw-alias-label-tertiary)}
+.dto-menu-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dto-copy-toast{position:absolute;left:50%;bottom:14px;z-index:4;transform:translateX(-50%);max-width:calc(100% - 32px);padding:5px 12px;border-radius:8px;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-overlay);font-size:11.5px;line-height:16px;white-space:nowrap;pointer-events:none;box-shadow:var(--dsw-elevation-prominent)}
 @media (prefers-reduced-motion:reduce){.dto-trigger{transition:none}.dto-spin{animation:none}.dto-chev{transition:none}}
 `
 
@@ -230,6 +256,12 @@ window.__ModuleLoader__.load({
       return h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
         h('path', { d: 'M5.8 4h6.2v6.2', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round', strokeLinejoin: 'round' }),
         h('path', { d: 'M12 4L4.8 11.2', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round' }))
+    }
+
+    function CopyIcon() {
+      return h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
+        h('rect', { x: 5.5, y: 5.5, width: 8, height: 8, rx: 1.5, stroke: 'currentColor', strokeWidth: 1.25 }),
+        h('path', { d: 'M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round' }))
     }
 
     function ChevronIcon() {
@@ -296,14 +328,62 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function FileRow({ file, t, onPick }) {
+    function copyItemsFor(file, t) {
+      const path = typeof file.path === 'string' ? file.path : ''
+      const relative = typeof file.display === 'string' ? file.display : ''
+      const name = typeof file.name === 'string' ? file.name : ''
+      const items = []
+      if (path) {
+        items.push({ key: 'path', label: dict(t, 'panel.copyPath'), text: path, done: dict(t, 'panel.copiedPath') })
+      }
+      const relativeIsAbsolute = relative.startsWith('/') || /^[A-Za-z]:[\\/]/.test(relative)
+      if (relative && relative !== path && !relativeIsAbsolute) {
+        items.push({ key: 'relative', label: dict(t, 'panel.copyRelativePath'), text: relative, done: dict(t, 'panel.copiedRelativePath') })
+      }
+      if (name) {
+        items.push({ key: 'name', label: dict(t, 'panel.copyFileName'), text: name, done: dict(t, 'panel.copiedFileName') })
+      }
+      return items
+    }
+
+    async function copyTextToClipboard(text) {
+      if (typeof text !== 'string' || text.length === 0) return false
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(text)
+          return true
+        }
+      } catch {}
+      if (typeof document === 'undefined') return false
+      try {
+        const area = document.createElement('textarea')
+        area.value = text
+        area.setAttribute('readonly', '')
+        area.setAttribute('aria-hidden', 'true')
+        area.style.position = 'fixed'
+        area.style.top = '-1000px'
+        area.style.left = '-1000px'
+        area.style.opacity = '0'
+        document.body.appendChild(area)
+        area.focus({ preventScroll: true })
+        area.select()
+        area.setSelectionRange(0, area.value.length)
+        const ok = typeof document.execCommand === 'function' && document.execCommand('copy') === true
+        area.remove()
+        return ok
+      } catch {
+        return false
+      }
+    }
+
+    function FileRow({ file, t, onPick, onFileMenu }) {
       const canOpen = file.exists === true
       const badges = badgesFor(file, t)
       const ext = typeof file.ext === 'string' ? file.ext : ''
       const typeLabel = (ext || 'file').slice(0, 4).toUpperCase()
       const category = categoryOf(ext)
       const hasDelta = Number.isFinite(file.added) || Number.isFinite(file.deleted)
-      const title = canOpen ? dict(t, 'panel.openFile', { name: file.name }) : dict(t, 'panel.missingFile')
+      const title = `${canOpen ? dict(t, 'panel.openFile', { name: file.name }) : dict(t, 'panel.missingFile')} · ${dict(t, 'panel.rightClickHint')}`
       return h('div', {
         className: 'dto-row',
         role: 'button',
@@ -311,7 +391,17 @@ window.__ModuleLoader__.load({
         'aria-disabled': canOpen ? undefined : 'true',
         title,
         onClick: () => { if (canOpen) onPick(file) },
+        onContextMenu: (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          if (onFileMenu) onFileMenu(file, event)
+        },
         onKeyDown: (event) => {
+          if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+            event.preventDefault()
+            if (onFileMenu) onFileMenu(file, event)
+            return
+          }
           if (!canOpen) return
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault()
@@ -348,7 +438,7 @@ window.__ModuleLoader__.load({
       return null
     }
 
-    function TurnSection({ turn, running, t, onPick, expanded, onToggle, showAll, onToggleFiles, idPrefix }) {
+    function TurnSection({ turn, running, t, onPick, onFileMenu, expanded, onToggle, showAll, onToggleFiles, idPrefix }) {
       const status = statusOf(turn, running, t)
       const moment = formatMoment(turn.startedAt ?? turn.endedAt)
       const hasDelta = Number.isFinite(turn.added) && Number.isFinite(turn.deleted) && (turn.added > 0 || turn.deleted > 0)
@@ -378,7 +468,7 @@ window.__ModuleLoader__.load({
         expanded ? h(React.Fragment, null,
           turn.prompt ? h('div', { className: 'dto-prompt', title: turn.prompt }, turn.prompt) : null,
           h('div', { className: 'dto-files', id: bodyId }, visibleFiles.map((file, index) =>
-            h(FileRow, { key: `${file.path}#${index}`, file, t, onPick }))),
+            h(FileRow, { key: `${file.path}#${index}`, file, t, onPick, onFileMenu }))),
           hasOverflow
             ? h('button', {
               type: 'button',
@@ -438,9 +528,13 @@ window.__ModuleLoader__.load({
       const [refreshKey, setRefreshKey] = useState(0)
       const [viewState, setViewState] = useState({})
       const [position, setPosition] = useState({ top: 56, right: 16, maxHeight: 520 })
+      const [menu, setMenu] = useState(null)
+      const [toast, setToast] = useState('')
       const triggerRef = useRef(null)
       const panelRef = useRef(null)
+      const menuRef = useRef(null)
       const payloadRef = useRef(null)
+      const toastTimerRef = useRef(null)
       const panelId = useId()
 
       const updatePosition = useCallback(() => {
@@ -463,16 +557,26 @@ window.__ModuleLoader__.load({
         setNotice('')
         setRefreshKey(0)
         setViewState({})
+        setMenu(null)
+        setToast('')
+        if (toastTimerRef.current) {
+          window.clearTimeout(toastTimerRef.current)
+          toastTimerRef.current = null
+        }
       }, [sessionId])
 
       useEffect(() => {
         if (!open) return undefined
         updatePosition()
-        window.addEventListener('resize', updatePosition)
-        window.addEventListener('scroll', updatePosition, true)
+        const onViewportChange = () => {
+          updatePosition()
+          setMenu(null)
+        }
+        window.addEventListener('resize', onViewportChange)
+        window.addEventListener('scroll', onViewportChange, true)
         return () => {
-          window.removeEventListener('resize', updatePosition)
-          window.removeEventListener('scroll', updatePosition, true)
+          window.removeEventListener('resize', onViewportChange)
+          window.removeEventListener('scroll', onViewportChange, true)
         }
       }, [open, updatePosition])
 
@@ -481,17 +585,44 @@ window.__ModuleLoader__.load({
         panelRef.current?.focus?.({ preventScroll: true })
       }, [open])
 
+      useEffect(() => () => {
+        if (toastTimerRef.current) {
+          window.clearTimeout(toastTimerRef.current)
+          toastTimerRef.current = null
+        }
+      }, [])
+
+      useEffect(() => {
+        if (!menu) return undefined
+        const first = menuRef.current && menuRef.current.querySelector('.dto-menu-item')
+        if (first && typeof first.focus === 'function') first.focus({ preventScroll: true })
+        return undefined
+      }, [menu])
+
       useEffect(() => {
         if (!open) return undefined
         const onPointerDown = (event) => {
           const target = event.target
-          if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) return
+          if (menuRef.current?.contains(target)) return
+          if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) {
+            setMenu(null)
+            return
+          }
+          setMenu(null)
           setOpen(false)
         }
         const onKeyDown = (event) => {
           if (event.key !== 'Escape') return
           event.preventDefault()
           event.stopPropagation()
+          if (menu) {
+            const returnFocus = menu.returnFocus
+            setMenu(null)
+            try {
+              if (returnFocus && typeof returnFocus.focus === 'function') returnFocus.focus({ preventScroll: true })
+            } catch {}
+            return
+          }
           setOpen(false)
           triggerRef.current?.focus?.({ preventScroll: true })
         }
@@ -501,7 +632,7 @@ window.__ModuleLoader__.load({
           document.removeEventListener('pointerdown', onPointerDown, true)
           document.removeEventListener('keydown', onKeyDown, true)
         }
-      }, [open])
+      }, [open, menu])
 
       useEffect(() => {
         if (!open) return undefined
@@ -559,6 +690,56 @@ window.__ModuleLoader__.load({
           setNotice(dict(t, 'panel.previewError'))
         }
       }, [sessionId, sidebarRight, t])
+
+      const openFileMenu = useCallback((file, event) => {
+        const native = event && event.nativeEvent ? event.nativeEvent : event
+        const target = event && event.currentTarget
+        const rect = target && typeof target.getBoundingClientRect === 'function' ? target.getBoundingClientRect() : null
+        const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0
+        const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0
+        let x = native && typeof native.clientX === 'number' ? native.clientX : 0
+        let y = native && typeof native.clientY === 'number' ? native.clientY : 0
+        if (!(x > 0 || y > 0)) {
+          x = rect ? rect.left + 12 : 8
+          y = rect ? rect.bottom : 8
+        }
+        const maxX = Math.max(8, viewportWidth - MENU_WIDTH - 8)
+        const maxY = Math.max(8, viewportHeight - MENU_HEIGHT - 8)
+        setMenu({
+          file,
+          x: Math.max(8, Math.min(x, maxX)),
+          y: Math.max(8, Math.min(y, maxY)),
+          returnFocus: target && typeof target.focus === 'function' ? target : null,
+        })
+      }, [])
+
+      const handleCopyItem = useCallback((item, returnFocus) => {
+        const restoreFocus = () => {
+          try {
+            if (returnFocus && returnFocus.isConnected !== false && typeof returnFocus.focus === 'function') {
+              returnFocus.focus({ preventScroll: true })
+            }
+          } catch {}
+        }
+        setMenu(null)
+        void Promise.resolve(copyTextToClipboard(item.text)).then(ok => {
+          if (ok) {
+            setNotice('')
+            setToast(item.done)
+            if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+            toastTimerRef.current = window.setTimeout(() => {
+              setToast('')
+              toastTimerRef.current = null
+            }, 1800)
+          } else {
+            setNotice(dict(t, 'panel.copyError'))
+          }
+          restoreFocus()
+        }).catch(() => {
+          setNotice(dict(t, 'panel.copyError'))
+          restoreFocus()
+        })
+      }, [t])
 
       const setTurnExpanded = useCallback((turn, expanded) => {
         setViewState(prev => ({ ...prev, [turn]: { ...prev[turn], expanded } }))
@@ -637,6 +818,7 @@ window.__ModuleLoader__.load({
               running,
               t,
               onPick: handlePick,
+              onFileMenu: openFileMenu,
               expanded,
               showAll,
               idPrefix: panelId,
@@ -683,11 +865,33 @@ window.__ModuleLoader__.load({
             onClick: () => setRefreshKey(value => value + 1),
           }, h(RefreshIcon, { spin: status === 'loading' })))),
       content,
+      toast ? h('div', { className: 'dto-copy-toast', role: 'status' }, toast) : null,
       notice ? h('div', { className: 'dto-notice', role: 'status' }, notice) : null) : null
+
+      const menuItems = menu ? copyItemsFor(menu.file, t) : []
+      const menuView = menu && menuItems.length > 0 ? h('div', {
+        ref: menuRef,
+        className: 'dto-menu',
+        role: 'menu',
+        'aria-label': dict(t, 'panel.fileMenu'),
+        style: { left: `${menu.x}px`, top: `${menu.y}px` },
+        onContextMenu: (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+        },
+      }, menuItems.map(item => h('button', {
+        key: item.key,
+        type: 'button',
+        role: 'menuitem',
+        className: 'dto-menu-item',
+        title: item.text,
+        onClick: () => handleCopyItem(item, menu.returnFocus),
+      }, h(CopyIcon), h('span', { className: 'dto-menu-label' }, item.label)))) : null
 
       return h(React.Fragment, null,
         trigger,
-        panel && createPortal ? createPortal(panel, document.body) : panel)
+        panel && createPortal ? createPortal(panel, document.body) : panel,
+        menuView && createPortal ? createPortal(menuView, document.body) : menuView)
     }
 
     function apply(ctx) {
