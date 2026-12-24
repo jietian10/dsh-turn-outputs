@@ -1,6 +1,6 @@
 {
   "name": "dsh-turn-outputs",
-  "version": "0.2.2-rc.1",
+  "version": "0.2.2",
   "description": "在会话右上角添加「产出物」按钮：按轮次汇总每轮的文件修改与显式交付，点击文件可在右栏预览。",
   "license": "MIT",
   "author": "jietian10",
@@ -22,7 +22,7 @@
   "type": "module",
   "main": "index.js",
   "engines": {
-    "dsh": ">=0.3.0-rc.4"
+    "dsh": "*"
   },
   "exports": {
     ".": "./index.js",
