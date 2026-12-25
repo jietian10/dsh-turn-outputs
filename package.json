@@ -1,7 +1,7 @@
 {
   "name": "dsh-turn-outputs",
-  "version": "0.2.3",
-  "description": "DSH 插件：会话右上角「产出物」按钮，按轮次汇总修改与显式交付的文件，可折叠分组、侧栏预览，纯本地。 DSH plugin: a session-header Outputs button grouping changed and delivered files per turn, with collapsible groups and sidebar preview.",
+  "version": "0.3.0",
+  "description": "DSH 插件：会话右上角「产出物」按钮，按轮次汇总修改与显式交付的文件，可折叠分组；有差异记录的改动文件点击打开 DSH 自带左右对比视图，右键可复制文件、查看原文件、打开文件位置，纯本地。 DSH plugin: a session-header Outputs button grouping changed and delivered files per turn; changed files open in DSH's built-in side-by-side comparison view, with right-click Copy file, View original file, and Open file location.",
   "license": "MIT",
   "author": "jietian10",
   "homepage": "https://github.com/jietian10/dsh-turn-outputs#readme",
@@ -17,6 +17,8 @@
     "deepseek-harness",
     "dsh-plugin",
     "deliverables",
+    "diff",
+    "side-by-side",
     "turn-outputs"
   ],
   "type": "module",

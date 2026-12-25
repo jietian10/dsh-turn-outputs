@@ -14,16 +14,17 @@ window.__ModuleLoader__.load({
     const NS = 'dsh-turn-outputs'
     const ROUTE = 'api/turn-outputs.list'
     const COPY_ROUTE = 'api/turn-outputs.copy'
+    const REVEAL_ROUTE = 'api/turn-outputs.reveal'
     const FILES_PER_TURN = 8
     const MENU_WIDTH = 196
-    const MENU_HEIGHT = 106
+    const MENU_HEIGHT = 116
 
     const zh = {
       'entry.label': '产出物',
       'entry.hint': '查看每轮的文件修改',
       'panel.title': '产出物',
       'panel.subtitle': '按轮次汇总本次对话的文件修改',
-      'panel.summary': '{turns} 轮有产出物 · 点击文件在右栏预览',
+      'panel.summary': '{turns} 轮有产出物 · 改动文件点击查看差异对比',
       'panel.summaryTitle': '共 {files} 个文件',
       'panel.summaryEmpty': '还没有产出物',
       'panel.expandAll': '展开全部',
@@ -38,7 +39,7 @@ window.__ModuleLoader__.load({
       'panel.errorHint': '请稍后重试；如果一直失败，可能是这个会话的日志不可读。',
       'panel.retry': '重试',
       'panel.refreshError': '刷新失败，请稍后重试',
-      'panel.previewError': '预览打开失败，请重试',
+      'panel.previewError': '打开失败，请重试',
       'panel.emptyTitle': '这次对话还没有文件修改',
       'panel.emptyDesc': '对话中创建、修改或交付文件后，会按轮次出现在这里。',
       'panel.turn': '第 {turn} 轮',
@@ -46,9 +47,15 @@ window.__ModuleLoader__.load({
       'panel.truncated': '该轮文件较多，仅显示前 {shown} 个',
       'panel.missingFile': '文件已不在磁盘',
       'panel.openFile': '在右栏预览 {name}',
+      'panel.openDiff': '在右栏查看 {name} 的修改对比',
       'panel.close': '关闭',
       'panel.fileMenu': '文件操作',
-      'panel.rightClickHint': '右键复制',
+      'panel.rightClickHint': '右键更多操作',
+      'panel.viewOriginal': '查看原文件',
+      'panel.revealFile': '打开文件位置',
+      'panel.revealError': '打开文件位置失败，请重试',
+      'panel.revealMissing': '文件不存在，无法打开位置',
+      'panel.revealUnsupported': '当前环境不支持打开文件位置',
       'panel.copyFile': '复制文件',
       'panel.copiedFile': '已复制文件',
       'panel.fileMissing': '文件不存在，无法复制',
@@ -77,7 +84,7 @@ window.__ModuleLoader__.load({
       'entry.hint': 'Review files changed in each turn',
       'panel.title': 'Outputs',
       'panel.subtitle': 'Files changed in each turn of this conversation',
-      'panel.summary': '{turns} turns with outputs · Click a file to preview',
+      'panel.summary': '{turns} turns with outputs · Click a changed file to view its diff',
       'panel.summaryTitle': '{files} files in total',
       'panel.summaryEmpty': 'No outputs yet',
       'panel.expandAll': 'Expand all',
@@ -92,7 +99,7 @@ window.__ModuleLoader__.load({
       'panel.errorHint': 'Try again in a moment. If it keeps failing, this conversation log may be unreadable.',
       'panel.retry': 'Retry',
       'panel.refreshError': 'Refresh failed. Please try again.',
-      'panel.previewError': 'Could not open the preview',
+      'panel.previewError': 'Could not open the view. Please try again.',
       'panel.emptyTitle': 'No file changes yet',
       'panel.emptyDesc': 'Files created, changed or delivered in the conversation will appear here, grouped by turn.',
       'panel.turn': 'Turn {turn}',
@@ -100,9 +107,15 @@ window.__ModuleLoader__.load({
       'panel.truncated': 'Too many files — showing the first {shown}',
       'panel.missingFile': 'File is no longer on disk',
       'panel.openFile': 'Preview {name} in the sidebar',
+      'panel.openDiff': 'Review changes of {name} in the sidebar',
       'panel.close': 'Close',
       'panel.fileMenu': 'File actions',
-      'panel.rightClickHint': 'Right-click to copy',
+      'panel.rightClickHint': 'Right-click for more actions',
+      'panel.viewOriginal': 'View original file',
+      'panel.revealFile': 'Open file location',
+      'panel.revealError': 'Could not open the file location. Please try again.',
+      'panel.revealMissing': 'File not found; cannot open its location',
+      'panel.revealUnsupported': 'Opening the file location is not supported here',
       'panel.copyFile': 'Copy file',
       'panel.copiedFile': 'File copied',
       'panel.fileMissing': 'File not found; cannot copy',
@@ -261,6 +274,11 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round' }))
     }
 
+    function FolderIcon() {
+      return h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
+        h('path', { d: 'M2.3 4.2A1.2 1.2 0 0 1 3.5 3h2.6l1.4 1.5h5A1.2 1.2 0 0 1 13.7 5.7v5.6a1.2 1.2 0 0 1-1.2 1.2h-9a1.2 1.2 0 0 1-1.2-1.2z', stroke: 'currentColor', strokeWidth: 1.25, strokeLinejoin: 'round' }))
+    }
+
     function ChevronIcon() {
       return h('svg', { width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
         h('path', { d: 'M6 3.5L10.5 8 6 12.5', stroke: 'currentColor', strokeWidth: 1.45, strokeLinecap: 'round', strokeLinejoin: 'round' }))
@@ -311,6 +329,22 @@ window.__ModuleLoader__.load({
       return badges
     }
 
+    function reviewOf(file) {
+      const review = file && file.review
+      if (!review || typeof review !== 'object') return null
+      const { seq, index, turn } = review
+      if (!Number.isSafeInteger(seq) || seq < 0) return null
+      if (!Number.isSafeInteger(index) || index < 0) return null
+      if (!Number.isSafeInteger(turn) || turn < 1) return null
+      return review
+    }
+
+    // DSH's built-in `changes-review` tab: session + `workspace/changes` event seq + turn.
+    // The summary index travels as navigation params so the tab selects this file.
+    function changesReviewAddress(sessionId, review) {
+      return `dsh-resource://changes-review/session/${encodeURIComponent(sessionId)}/${review.seq}/${review.turn}`
+    }
+
     function formatMoment(ms) {
       if (typeof ms !== 'number' || !Number.isFinite(ms)) return ''
       const date = new Date(ms)
@@ -342,14 +376,36 @@ window.__ModuleLoader__.load({
       return body
     }
 
+    async function requestFileReveal(sessionId, filePath) {
+      const response = await fetch(REVEAL_ROUTE, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ sessionId, path: filePath }),
+      })
+      const body = await response.json().catch(() => null)
+      if (!response.ok || !body || body.ok !== true) {
+        const message = body && body.error && typeof body.error.message === 'string' ? body.error.message : `reveal failed (${response.status})`
+        const error = new Error(message)
+        error.code = body && body.error && typeof body.error.code === 'string' ? body.error.code : undefined
+        throw error
+      }
+      return body
+    }
+
     function FileRow({ file, t, onPick, onFileMenu }) {
-      const canOpen = file.exists === true
+      const review = reviewOf(file)
+      const canPreview = file.exists === true
+      const canOpen = review !== null || canPreview
       const badges = badgesFor(file, t)
       const ext = typeof file.ext === 'string' ? file.ext : ''
       const typeLabel = (ext || 'file').slice(0, 4).toUpperCase()
       const category = categoryOf(ext)
       const hasDelta = Number.isFinite(file.added) || Number.isFinite(file.deleted)
-      const title = `${canOpen ? dict(t, 'panel.openFile', { name: file.name }) : dict(t, 'panel.missingFile')} · ${dict(t, 'panel.rightClickHint')}`
+      const openLabel = review !== null
+        ? dict(t, 'panel.openDiff', { name: file.name })
+        : canPreview ? dict(t, 'panel.openFile', { name: file.name }) : dict(t, 'panel.missingFile')
+      const title = canPreview ? `${openLabel} · ${dict(t, 'panel.rightClickHint')}` : openLabel
       return h('div', {
         className: 'dto-row',
         role: 'button',
@@ -656,6 +712,20 @@ window.__ModuleLoader__.load({
       }, [open, updatePosition])
 
       const handlePick = useCallback((file) => {
+        const review = reviewOf(file)
+        if (review && sidebarRight && typeof sidebarRight.openResource === 'function') {
+          try {
+            sidebarRight.openResource(changesReviewAddress(sessionId, review), { params: { index: review.index } })
+            setOpen(false)
+            return
+          } catch {
+            // A DSH build without the built-in changes-review tab keeps the plain preview.
+            if (file.exists !== true) {
+              setNotice(dict(t, 'panel.previewError'))
+              return
+            }
+          }
+        }
         try {
           if (!sidebarRight || typeof sidebarRight.openResource !== 'function') throw new Error('sidebarRight unavailable')
           const address = fileAddressFor(sessionId, payloadRef.current?.cwd || '', file.path)
@@ -665,6 +735,44 @@ window.__ModuleLoader__.load({
           setNotice(dict(t, 'panel.previewError'))
         }
       }, [sessionId, sidebarRight, t])
+
+      const handleViewOriginal = useCallback((file, returnFocus) => {
+        setMenu(null)
+        try {
+          if (!sidebarRight || typeof sidebarRight.openResource !== 'function') throw new Error('sidebarRight unavailable')
+          const address = fileAddressFor(sessionId, payloadRef.current?.cwd || '', file.path)
+          sidebarRight.openResource(address)
+          setOpen(false)
+        } catch {
+          setNotice(dict(t, 'panel.previewError'))
+          try {
+            if (returnFocus && returnFocus.isConnected !== false && typeof returnFocus.focus === 'function') {
+              returnFocus.focus({ preventScroll: true })
+            }
+          } catch {}
+        }
+      }, [sessionId, sidebarRight, t])
+
+      const handleRevealFile = useCallback((file, returnFocus) => {
+        const restoreFocus = () => {
+          try {
+            if (returnFocus && returnFocus.isConnected !== false && typeof returnFocus.focus === 'function') {
+              returnFocus.focus({ preventScroll: true })
+            }
+          } catch {}
+        }
+        setMenu(null)
+        void requestFileReveal(sessionId, file.path).then(() => {
+          setNotice('')
+          restoreFocus()
+        }).catch((error) => {
+          const code = error && error.code
+          if (code === 'file-not-found') showToast(dict(t, 'panel.revealMissing'))
+          else if (code === 'desktop-unavailable') showToast(dict(t, 'panel.revealUnsupported'))
+          else setNotice(dict(t, 'panel.revealError'))
+          restoreFocus()
+        })
+      }, [sessionId, showToast, t])
 
       const openFileMenu = useCallback((file, event) => {
         if (file.exists !== true) {
@@ -851,13 +959,36 @@ window.__ModuleLoader__.load({
           event.preventDefault()
           event.stopPropagation()
         },
+        onKeyDown: (event) => {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+          const items = menuRef.current ? Array.from(menuRef.current.querySelectorAll('.dto-menu-item')) : []
+          if (items.length === 0) return
+          event.preventDefault()
+          const at = items.indexOf(document.activeElement)
+          const step = event.key === 'ArrowDown' ? 1 : -1
+          items[(at + step + items.length) % items.length].focus()
+        },
       }, h('button', {
         type: 'button',
         role: 'menuitem',
         className: 'dto-menu-item',
         title: menu.file.path,
         onClick: () => handleCopyFile(menu.file, menu.returnFocus),
-      }, h(CopyIcon), h('span', { className: 'dto-menu-label' }, dict(t, 'panel.copyFile')))) : null
+      }, h(CopyIcon), h('span', { className: 'dto-menu-label' }, dict(t, 'panel.copyFile'))),
+      h('button', {
+        type: 'button',
+        role: 'menuitem',
+        className: 'dto-menu-item',
+        title: menu.file.path,
+        onClick: () => handleViewOriginal(menu.file, menu.returnFocus),
+      }, h(EntryIcon, { size: 13 }), h('span', { className: 'dto-menu-label' }, dict(t, 'panel.viewOriginal'))),
+      h('button', {
+        type: 'button',
+        role: 'menuitem',
+        className: 'dto-menu-item',
+        title: menu.file.path,
+        onClick: () => handleRevealFile(menu.file, menu.returnFocus),
+      }, h(FolderIcon), h('span', { className: 'dto-menu-label' }, dict(t, 'panel.revealFile')))) : null
 
       return h(React.Fragment, null,
         trigger,

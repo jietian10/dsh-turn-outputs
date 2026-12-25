@@ -133,6 +133,13 @@ test('groups files per turn from presented events, summaries and successful file
   assert.equal(byName['report.md'].deleted, 2)
   assert.equal(byName['report.md'].exists, true)
   assert.equal(byName['report.md'].size, 123)
+  // Text entries from DSH's live summary carry the coordinates of the built-in
+  // changes-review tab; the index is their position in DSH's summary, not here.
+  assert.deepEqual(byName['report.md'].review, { seq: 901, index: 0, turn: 1 })
+  assert.deepEqual(byName['from-shell.txt'].review, { seq: 901, index: 1, turn: 1 })
+  for (const name of ['chart.txt', 'delivered-and-removed.md', 'obsolete.txt', 'before.txt', 'after.txt', 'binary.png']) {
+    assert.equal(Object.hasOwn(byName[name], 'review'), false, `${name} should not carry review coordinates`)
+  }
   assert.equal(byName['delivered-and-removed.md'].exists, false)
   assert.equal(byName['delivered-and-removed.md'].description, '已删除的交付物')
   assert.deepEqual(byName['chart.txt'].ops, ['create'])
@@ -170,6 +177,38 @@ test('without a live workspace summary, existing files remain as log-derived fal
   assert.equal(payload.turns[0].files[0].name, 'kept.md')
   assert.equal(payload.turns[0].added, null)
   assert.equal(payload.turns[0].deleted, null)
+  assert.equal(Object.hasOwn(payload.turns[0].files[0], 'review'), false)
+})
+
+test('text summary entries carry review coordinates; oversized and binary entries keep the plain preview', async () => {
+  const events = [
+    { type: 'turn/start', time: 1, data: { turn: 2 } },
+    { type: 'workspace/changes', seq: 55, time: 2, data: { turn: 2 } },
+    { type: 'turn/end', time: 3, data: { turn: 2, reason: { kind: 'completed' } } },
+  ]
+  const summary = {
+    turn: 2, cwd: ROOT, added: 4, deleted: 1, total: 4,
+    files: [
+      { path: 'src/app.js', display: 'src/app.js', added: 3, deleted: 1 },
+      { path: 'big.log', display: 'big.log', added: 0, deleted: 0, oversized: true },
+      { path: 'logo.png', display: 'logo.png', added: 0, deleted: 0, binary: true },
+      { path: 'new.md', display: 'new.md', added: 1, deleted: 0 },
+    ],
+  }
+  const payload = await buildTurnOutputs(events, {
+    sessionId: 's',
+    cwd: ROOT,
+    getSummary: (_sid, seq) => (seq === 55 ? summary : undefined),
+    statPath: async () => ({ exists: true }),
+  })
+  const byName = Object.fromEntries(payload.turns[0].files.map(file => [file.name, file]))
+  assert.deepEqual(byName['app.js'].review, { seq: 55, index: 0, turn: 2 })
+  assert.equal(Object.hasOwn(byName['big.log'], 'review'), false)
+  assert.equal(byName['big.log'].oversized, true)
+  assert.equal(Object.hasOwn(byName['logo.png'], 'review'), false)
+  assert.equal(byName['logo.png'].binary, true)
+  // A file created in the turn is a text comparison of its own; its index is 3 in DSH's summary.
+  assert.deepEqual(byName['new.md'].review, { seq: 55, index: 3, turn: 2 })
 })
 
 test('empty sessions produce an empty turn list', async () => {

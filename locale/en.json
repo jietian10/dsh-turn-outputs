@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Turn outputs",
-    "description": "Adds an Outputs button to the top-right of the session header. It groups files changed or explicitly presented in each turn, shows change counts and provenance, and previews a file in the right sidebar on click."
+    "description": "Adds an Outputs button to the top-right of the session header. It groups changed and explicitly presented files per turn with line counts and provenance. Changed files open in DSH's built-in side-by-side comparison view; other files keep the sidebar preview. Right-click offers Copy file, View original file, and Open file location. Reads local session data and files only; nothing is uploaded."
   }
 }

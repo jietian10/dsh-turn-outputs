@@ -10,6 +10,7 @@ export const inject = ['connection', 'sessionQuery']
 
 const ROUTE = '/api/turn-outputs.list'
 const COPY_ROUTE = '/api/turn-outputs.copy'
+const REVEAL_ROUTE = '/api/turn-outputs.reveal'
 const NOT_FOUND_CODES = new Set(['SESSION_QUERY_SESSION_NOT_FOUND', 'session/not-found'])
 const UNREADABLE_CODE_PREFIX = 'SESSION_QUERY_'
 const COPY_TIMEOUT_MS = 15000
@@ -67,6 +68,15 @@ function samePath(left, right) {
   if (left === right) return true
   if (process.platform !== 'win32') return false
   return left.toLowerCase() === right.toLowerCase()
+}
+
+function findOutput(payload, requestedPath) {
+  for (const turn of payload.turns ?? []) {
+    for (const file of turn.files ?? []) {
+      if (samePath(file.path, requestedPath)) return file
+    }
+  }
+  return null
 }
 
 /**
@@ -151,16 +161,7 @@ export function apply(ctx) {
       const requestedPath = body && typeof body.path === 'string' ? body.path : ''
       if (!sessionId || !requestedPath) return errorResponse(400, 'invalid-request', 'sessionId and path are required.')
       const payload = await buildOutputs(sessionId)
-      let target = null
-      for (const turn of payload.turns ?? []) {
-        for (const file of turn.files ?? []) {
-          if (samePath(file.path, requestedPath)) {
-            target = file
-            break
-          }
-        }
-        if (target) break
-      }
+      const target = findOutput(payload, requestedPath)
       if (!target) return errorResponse(404, 'not-an-output', 'The requested file is not an output of this session.')
       if (target.exists !== true) return errorResponse(404, 'file-not-found', 'File no longer exists.')
       const copied = await copyFileToClipboard(target.path)
@@ -177,6 +178,31 @@ export function apply(ctx) {
     }
   }
 
+  const handleReveal = async (request) => {
+    try {
+      const body = await request.json().catch(() => undefined)
+      const sessionId = body && typeof body.sessionId === 'string' ? body.sessionId.trim() : ''
+      const requestedPath = body && typeof body.path === 'string' ? body.path : ''
+      if (!sessionId || !requestedPath) return errorResponse(400, 'invalid-request', 'sessionId and path are required.')
+      const payload = await buildOutputs(sessionId)
+      const target = findOutput(payload, requestedPath)
+      if (!target) return errorResponse(404, 'not-an-output', 'The requested file is not an output of this session.')
+      if (target.exists !== true) return errorResponse(404, 'file-not-found', 'File no longer exists.')
+      const desktopFiles = ctx.get('desktopFiles')
+      if (!desktopFiles || typeof desktopFiles.open !== 'function' || typeof desktopFiles.hostDesktop !== 'function'
+        || desktopFiles.hostDesktop().available === false) {
+        return errorResponse(501, 'desktop-unavailable', 'Opening the file location is not available on this Host.')
+      }
+      await desktopFiles.open({ path: target.path, action: 'reveal' }, request.signal)
+      return jsonResponse({ ok: true, path: target.path })
+    } catch (error) {
+      const mapped = sessionFailure(error)
+      if (mapped) return mapped
+      ctx.logger?.warn?.('[dsh-turn-outputs] reveal request failed:', error)
+      return errorResponse(500, 'reveal-failed', 'Could not open the file location.')
+    }
+  }
+
   ctx.effect(() => ctx.connection.fetch.register({
     path: ROUTE,
     methods: ['GET'],
@@ -190,4 +216,11 @@ export function apply(ctx) {
     requestBody: 'buffered',
     fetch: request => handleCopy(request),
   }), 'dsh-turn-outputs: copy route')
+
+  ctx.effect(() => ctx.connection.fetch.register({
+    path: REVEAL_ROUTE,
+    methods: ['POST'],
+    requestBody: 'buffered',
+    fetch: request => handleReveal(request),
+  }), 'dsh-turn-outputs: reveal route')
 }
