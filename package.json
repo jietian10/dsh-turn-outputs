@@ -1,7 +1,7 @@
 {
   "name": "dsh-turn-outputs",
-  "version": "0.2.3-rc.1",
-  "description": "在会话右上角添加「产出物」按钮：按轮次汇总每轮的文件修改与显式交付，点击文件可在右栏预览。",
+  "version": "0.2.3",
+  "description": "DSH 插件：会话右上角「产出物」按钮，按轮次汇总修改与显式交付的文件，可折叠分组、侧栏预览，纯本地。 DSH plugin: a session-header Outputs button grouping changed and delivered files per turn, with collapsible groups and sidebar preview.",
   "license": "MIT",
   "author": "jietian10",
   "homepage": "https://github.com/jietian10/dsh-turn-outputs#readme",
